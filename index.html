@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>视频播放网站</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        html, body {
+            height: 100%;
+            overflow: hidden;
+            background-color: #000;
+            color: #fff;
+            font-family: sans-serif;
+        }
+
+        /* 顶部栏 - 固定 */
+        .header {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 70px;
+            background: #000;
+            z-index: 60;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border-bottom: 1px solid #222;
+        }
+
+        /* 主体滚动区域 - 仅这里可滑动 */
+        .main-wrap {
+            position: fixed;
+            top: 70px;
+            bottom: 60px;
+            left: 0;
+            right: 0;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        /* 底部栏 - 固定 */
+        .footer {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 60px;
+            background: #000;
+            z-index: 60;
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            border-top: 1px solid #222;
+            font-size: 18px;
+            font-weight: bold;
+        }
+
+        /* 视频卡片 */
+        .video-item {
+            background: #aaa;
+            border-radius: 16px;
+            margin: 20px;
+            height: 200px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+        }
+        .play-btn {
+            width: 0;
+            height: 0;
+            border-top: 25px solid transparent;
+            border-bottom: 25px solid transparent;
+            border-left: 40px solid #000;
+        }
+        .video-title {
+            position: absolute;
+            left: 12px;
+            bottom: 10px;
+            color: #000;
+            font-size: 14px;
+        }
+
+        /* 弹窗通用样式 */
+        .modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.9);
+            z-index: 100;
+            align-items: center;
+            justify-content: center;
+            padding: 15px;
+        }
+        .modal.active {
+            display: flex;
+        }
+        .modal-content {
+            background: #222;
+            border-radius: 12px;
+            width: 100%;
+            max-width: 420px;
+            padding: 20px;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+        .tab-btn {
+            padding: 8px 18px;
+            border-radius: 6px;
+            border: none;
+            cursor: pointer;
+            font-size: 15px;
+        }
+        .tab-btn.active {
+            background: #ffcc00;
+            color: #000;
+        }
+
+        /* 视频播放容器 */
+        .video-player {
+            width: 100%;
+            background: #111;
+            border-radius: 8px;
+            margin: 10px 0;
+        }
+        video {
+            width: 100%;
+            border-radius: 8px;
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <!-- 顶部固定栏 -->
+    <div class="header">
+        <h1 class="text-3xl font-bold text-yellow-400">黑料网</h1>
+        <span class="border border-white rounded-full px-2 py-0.5 text-xs mt-1">心诀高仿</span>
+    </div>
+
+    <!-- 中间滚动区域（仅此处可滑动） -->
+    <div class="main-wrap">
+        <!-- 分类导航 -->
+        <nav class="flex justify-around text-lg font-bold py-3 border-b border-gray-800">
+            <span>首页</span>
+            <span>最新爆料</span>
+            <span>今日热瓜</span>
+            <span>猎奇专场</span>
+        </nav>
+
+        <!-- 视频列表 -->
+        <div id="videoList"></div>
+
+        <!-- 分页 -->
+        <div class="flex justify-center gap-2 text-lg py-4">
+            <span>1</span> | <span>2</span> | <span>3</span> | <span>4</span> | <span>尾页</span>
+        </div>
+    </div>
+
+    <!-- 底部固定栏 -->
+    <div class="footer">
+        <span>个人中心</span>
+        <span id="loginBtn">登录账号</span>
+        <span id="uploadBtn" class="hidden">上传视频</span>
+    </div>
+
+    <!-- 登录/注册弹窗 -->
+    <div id="loginModal" class="modal">
+        <div class="modal-content">
+            <div class="flex justify-center gap-4 mb-6">
+                <button class="tab-btn active" onclick="switchTab('login')">登录</button>
+                <button class="tab-btn" onclick="switchTab('register')">注册</button>
+            </div>
+            <div id="loginForm">
+                <div class="mb-4">
+                    <label class="block mb-2 text-sm">用户名</label>
+                    <input type="text" id="loginUser" class="w-full p-2 rounded bg-gray-700 text-white outline-none" placeholder="输入用户名">
+                </div>
+                <div class="mb-4">
+                    <label class="block mb-2 text-sm">密码</label>
+                    <input type="password" id="loginPwd" class="w-full p-2 rounded bg-gray-700 text-white outline-none" placeholder="输入密码">
+                </div>
+                <button onclick="doLogin()" class="w-full bg-yellow-400 text-black py-2 rounded font-bold">登录</button>
+            </div>
+            <div id="registerForm" class="hidden">
+                <div class="mb-4">
+                    <label class="block mb-2 text-sm">用户名</label>
+                    <input type="text" id="regUser" class="w-full p-2 rounded bg-gray-700 text-white outline-none" placeholder="设置用户名">
+                </div>
+                <div class="mb-4">
+                    <label class="block mb-2 text-sm">密码</label>
+                    <input type="password" id="regPwd" class="w-full p-2 rounded bg-gray-700 text-white outline-none" placeholder="设置密码">
+                </div>
+                <button onclick="doRegister()" class="w-full bg-yellow-400 text-black py-2 rounded font-bold">注册</button>
+            </div>
+            <button onclick="closeModal()" class="w-full mt-4 bg-gray-600 py-2 rounded">关闭</button>
+        </div>
+    </div>
+
+    <!-- 上传视频弹窗（真实上传本地视频） -->
+    <div id="uploadModal" class="modal">
+        <div class="modal-content">
+            <h3 class="text-xl font-bold mb-4 text-center">上传视频</h3>
+            <div class="mb-4">
+                <label class="block mb-2 text-sm">视频标题</label>
+                <input type="text" id="videoTitle" class="w-full p-2 rounded bg-gray-700 text-white outline-none" placeholder="输入视频标题">
+            </div>
+            <div class="mb-4">
+                <label class="block mb-2 text-sm">视频简介</label>
+                <textarea id="videoDesc" class="w-full p-2 rounded bg-gray-700 text-white outline-none" rows="3" placeholder="输入视频简介"></textarea>
+            </div>
+            <div class="mb-4">
+                <label class="block mb-2 text-sm">选择本地视频</label>
+                <input type="file" id="videoFile" class="w-full p-2 rounded bg-gray-700 text-white" accept="video/*">
+            </div>
+            <button onclick="saveVideo()" class="w-full bg-yellow-400 text-black py-2 rounded font-bold">提交上传</button>
+            <button onclick="closeUploadModal()" class="w-full mt-3 bg-gray-600 py-2 rounded">关闭</button>
+        </div>
+    </div>
+
+    <!-- 视频播放+详情弹窗（真实播放） -->
+    <div id="videoModal" class="modal">
+        <div class="modal-content">
+            <h3 id="playTitle" class="text-xl font-bold mb-2"></h3>
+            <p id="playDesc" class="text-gray-300 mb-4 text-sm"></p>
+            <div class="video-player">
+                <video id="playVideo" controls></video>
+            </div>
+            <button onclick="closeVideoModal()" class="w-full mt-4 bg-gray-600 py-2 rounded">关闭</button>
+        </div>
+    </div>
+
+    <script>
+        const USERS_KEY = "video_users";
+        const VIDEOS_KEY = "video_list";
+        let currentUser = null;
+
+        window.onload = function() {
+            renderVideos();
+            updateLoginStatus();
+        }
+
+        // 切换登录/注册标签
+        function switchTab(type) {
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+            event.target.classList.add('active');
+            if (type === 'login') {
+                document.getElementById('loginForm').classList.remove('hidden');
+                document.getElementById('registerForm').classList.add('hidden');
+            } else {
+                document.getElementById('registerForm').classList.remove('hidden');
+                document.getElementById('loginForm').classList.add('hidden');
+            }
+        }
+
+        // 注册账号
+        function doRegister() {
+            let user = document.getElementById('regUser').value.trim();
+            let pwd = document.getElementById('regPwd').value.trim();
+            if (!user || !pwd) return alert('用户名和密码不能为空');
+            let users = JSON.parse(localStorage.getItem(USERS_KEY)) || [];
+            if (users.find(u => u.name === user)) return alert('用户名已存在');
+            users.push({ name: user, pwd: pwd });
+            localStorage.setItem(USERS_KEY, JSON.stringify(users));
+            alert('注册成功，请登录');
+            document.getElementById('loginUser').value = user;
+            switchTab('login');
+        }
+
+        // 登录账号
+        function doLogin() {
+            let user = document.getElementById('loginUser').value.trim();
+            let pwd = document.getElementById('loginPwd').value.trim();
+            let users = JSON.parse(localStorage.getItem(USERS_KEY)) || [];
+            let find = users.find(u => u.name === user && u.pwd === pwd);
+            if (!find) return alert('用户名或密码错误');
+            currentUser = user;
+            updateLoginStatus();
+            closeModal();
+            alert('登录成功！');
+        }
+
+        // 更新登录状态
+        function updateLoginStatus() {
+            if (currentUser) {
+                document.getElementById('loginBtn').textContent = `已登录: ${currentUser}`;
+                document.getElementById('uploadBtn').classList.remove('hidden');
+            } else {
+                document.getElementById('loginBtn').textContent = '登录账号';
+                document.getElementById('uploadBtn').classList.add('hidden');
+            }
+        }
+
+        // 登录按钮点击
+        document.getElementById('loginBtn').onclick = function() {
+            if (currentUser) {
+                if (confirm('确定退出登录？')) {
+                    currentUser = null;
+                    updateLoginStatus();
+                }
+            } else {
+                document.getElementById('loginModal').classList.add('active');
+            }
+        }
+
+        function closeModal() {
+            document.getElementById('loginModal').classList.remove('active');
+        }
+
+        // 打开上传弹窗
+        document.getElementById('uploadBtn').onclick = function() {
+            if (!currentUser) return alert('请先登录账号');
+            document.getElementById('uploadModal').classList.add('active');
+        }
+
+        function closeUploadModal() {
+            document.getElementById('uploadModal').classList.remove('active');
+            document.getElementById('videoTitle').value = '';
+            document.getElementById('videoDesc').value = '';
+            document.getElementById('videoFile').value = '';
+        }
+
+        // 保存视频（读取本地视频并生成播放地址）
+        function saveVideo() {
+            let title = document.getElementById('videoTitle').value.trim();
+            let desc = document.getElementById('videoDesc').value.trim();
+            let file = document.getElementById('videoFile').files[0];
+
+            if (!title) return alert('请填写视频标题');
+            if (!file) return alert('请选择本地视频文件');
+
+            // 生成视频临时播放地址
+            let videoUrl = URL.createObjectURL(file);
+            let list = JSON.parse(localStorage.getItem(VIDEOS_KEY)) || [];
+
+            list.push({
+                title: title,
+                desc: desc,
+                videoUrl: videoUrl,
+                userName: currentUser,
+                time: new Date().toLocaleString()
+            });
+            localStorage.setItem(VIDEOS_KEY, JSON.stringify(list));
+
+            alert('视频上传成功！');
+            closeUploadModal();
+            renderVideos();
+        }
+
+        // 渲染视频列表
+        function renderVideos() {
+            let list = JSON.parse(localStorage.getItem(VIDEOS_KEY)) || [];
+            let container = document.getElementById('videoList');
+            if (list.length === 0) {
+                container.innerHTML = `
+                    <div class="video-item">
+                        <div class="play-btn"></div>
+                        <div class="video-title">暂无视频</div>
+                    </div>
+                `;
+                return;
+            }
+            let html = '';
+            list.forEach((item, idx) => {
+                html += `
+                    <div class="video-item" onclick="openVideo(${idx})">
+                        <div class="play-btn"></div>
+                        <div class="video-title">${item.title}</div>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        }
+
+        // 打开视频播放页
+        function openVideo(idx) {
+            let list = JSON.parse(localStorage.getItem(VIDEOS_KEY)) || [];
+            let item = list[idx];
+            document.getElementById('playTitle').textContent = item.title;
+            document.getElementById('playDesc').textContent = item.desc || '暂无简介';
+            document.getElementById('playVideo').src = item.videoUrl;
+            document.getElementById('videoModal').classList.add('active');
+        }
+
+        // 关闭视频播放
+        function closeVideoModal() {
+            let video = document.getElementById('playVideo');
+            video.pause();
+            video.src = '';
+            document.getElementById('videoModal').classList.remove('active');
+        }
+
+        // 点击空白关闭弹窗
+        window.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal')) {
+                e.target.classList.remove('active');
+            }
+        });
+    </script>
+</body>
+</html>
